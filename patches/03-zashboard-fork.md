@@ -3,7 +3,12 @@
 不以 diff 形式存(几百个文件 12MB,diff 无意义)。记来源与重放方法:
 
 - 来源:https://github.com/wawnnzxd/zashboard/releases —— 取 latest 的 `dist.zip`
-- 当前固化版本:**v3.24.0-c.1**(2026-09-01 发布并当日装到 BE19000AI;上一版 v3.22.0-c.1)
+- 当前固化版本:**v3.29.1-c.1**(2026-09-29 发布,当日装到 BE19000AI 并换进包里的 `dashboard/zashboard/`;
+  上一份固化的是 v3.24.0-c.1,中间 3.26.0-c.1 / 3.28.0-c.1 只在路由器上升级过、包里没跟)
+- ⚠️ **fork 每发一版,都要同步换掉包里这份**:`install_merlin.sh` 升级时会 `rm -rf` 整个 `dashboard` 再拷包里的,
+  包里是旧版 ⇒ 重装 / 自更新 MC2 会把路由器上的面板悄悄退回旧版(09-29 发现包里还是 3.24,路由器已是 3.28)。
+  换法:`gh release download <tag> --repo wawnnzxd/zashboard --pattern dist.zip`,解压后用 `dist/` 整个替换
+  `merlinclash/dashboard/zashboard/`(旧目录挪废纸篓);目录不进 git,打包前 build.sh 会查 iCloud 冲突副本。
 - ⚠️ **别装上游 Zephyruso/zashboard** —— 2026-08-25 误装过一次。判据很直观:
   **fork 版页面 `<title>` 是 `Desire`,上游版是 `zashboard`**,浏览器标签页一眼可辨。
   另外两版目录结构不同:上游 dist 是**平铺**(index.html 在根),
