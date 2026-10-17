@@ -6,7 +6,7 @@ redir-port: 23457
 external-controller: 192.168.2.1:9990
 external-ui: dashboard
 external-ui-name: zashboard
-external-ui-url: https://github.com/Zephyruso/zashboard/releases/latest/download/dist-cdn-fonts.zip
+external-ui-url: https://github.com/wawnnzxd/zashboard/releases/latest/download/dist.zip
 secret: "clash"
 #缓存设置
 profile:

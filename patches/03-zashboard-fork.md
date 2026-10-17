@@ -45,7 +45,8 @@ external-ui-url: https://github.com/wawnnzxd/zashboard/releases/latest/download/
   MC2 订阅时会把 `external-ui-*` 从配置里剥掉(跟 `dns`/`sniffer`/`hosts` 一样),
   所以 `merlinclash-config/AP_*.yaml` 里那份**只是母版/备忘录,改了不生效**。
   → **两处都要改**,否则白改。`yaml_bak` 里没有这几个键,不用管。
-- ⚠️ `head.yaml` 是 MC2 自己的文件,**MC2 升级会覆盖它** —— 升完复查这一行。
+- ⚠️ `head.yaml` 是 MC2 自己的文件。2026-09-23 起两个安装器升级时**只补缺失文件、不覆盖** head.yaml;真正会用到包里那份的是**全新安装**和 koolshare 线**卸载后重装**(卸载会清空 yaml_basic)。
+  2026-10-17 前,本仓库 `merlinclash/yaml_basic/head.yaml` 仍是上游 URL(只有 GT-BE19000AI/mc2-merlin/plugin 副本改了),已改成 fork 并在 check.sh 里加断言(不许出现 `Zephyruso`)。
   备份留在 `yaml_basic/head.yaml.bak-zash-20260901`。
 - 内核的解压是对的:zip 里是 `dist/` 单顶层目录,内核会**自动剥掉这层**再放进
   `dashboard/zashboard/`,不会出现 `zashboard/dist/index.html` 那种嵌套。2026-09-01 实测。
