@@ -3,8 +3,9 @@
 不以 diff 形式存(几百个文件 12MB,diff 无意义)。记来源与重放方法:
 
 - 来源:https://github.com/wawnnzxd/zashboard/releases —— 取 latest 的 `dist.zip`
-- 当前固化版本:**v3.29.1-c.1**(2026-09-29 发布,当日装到 BE19000AI 并换进包里的 `dashboard/zashboard/`;
-  上一份固化的是 v3.24.0-c.1,中间 3.26.0-c.1 / 3.28.0-c.1 只在路由器上升级过、包里没跟)
+- 当前固化版本:**v3.29.1-c.2**(2026-10-26 发布并部署,完整吸收上游至 `38bf201`;主源、GT-BE19000AI/plugin 副本和本地完整 MC2 包已同步)。[版本说明](https://github.com/wawnnzxd/zashboard/releases/tag/v3.29.1-c.2)。本地部署和回退记录在路由器项目 `GT-BE19000AI/zashboard更新-2026-10-26/README.md`。
+  历史:v3.29.1-c.1 于 09-29 固化;此前包内曾停在 v3.24.0-c.1。
+- **历史 GitHub MC2 安装包不随面板 Release 自动重打**。本次没有重新发布 MC2 v1.2.2.15 远端资产;使用远端旧包重装后须检查面板版本,再通过自家 fork 的面板更新入口恢复最新版。
 - ⚠️ **fork 每发一版,都要同步换掉包里这份**:`install_merlin.sh` 升级时会 `rm -rf` 整个 `dashboard` 再拷包里的,
   包里是旧版 ⇒ 重装 / 自更新 MC2 会把路由器上的面板悄悄退回旧版(09-29 发现包里还是 3.24,路由器已是 3.28)。
   换法:`gh release download <tag> --repo wawnnzxd/zashboard --pattern dist.zip`,解压后用 `dist/` 整个替换
