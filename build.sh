@@ -10,9 +10,9 @@ set -e
 cd "$(dirname "$0")"
 # 内核与面板在 .gitignore 里(不进 git),fresh clone 会缺 —— 打包前验完整性:
 #   内核:从上一版 release 包取,或 MetaCubeX/mihomo 官方 release 下载 arm64 版
-#   面板:gh release download --repo wawnnzxd/zashboard --pattern dist.zip
+#   面板:下载 https://github.com/Zephyruso/zashboard/archive/refs/heads/gh-pages.zip 并将 zashboard-gh-pages/ 内容放入 dashboard/zashboard/
 [ -f merlinclash/bin64/clash ] || { echo "缺 merlinclash/bin64/clash(内核,44M,见 README)"; exit 1; }
-[ -f merlinclash/dashboard/zashboard/index.html ] || { echo "缺面板 dashboard/zashboard/(fork dist,见 patches/03)"; exit 1; }
+[ -f merlinclash/dashboard/zashboard/index.html ] || { echo "缺面板 dashboard/zashboard/(upstream dev,见 patches/03)"; exit 1; }
 # iCloud 冲突副本(「文件名 2.woff2」这种)会被原样打进包:dashboard 被 .gitignore 排除,git status 看不见。
 #   1.2.2.13 包夹带 201 个、1.2.2.15 首发包夹带 150 个(约 4.5MB,2026-09-24 发现)⇒ 有就拒绝打包
 DUP=$(find merlinclash -name '* [0-9].*' | head -n 5)

@@ -1,10 +1,16 @@
-# 03 — zashboard 面板换成自家 fork
+# 03 — zashboard 上游原版 dev（2026-12-18 生效）
+
+用户改用 Zephyruso 原版。下载 [完整开发包](https://github.com/Zephyruso/zashboard/archive/refs/heads/gh-pages.zip)，去掉 zashboard-gh-pages/ 外层目录，将内容完整替换到 merlinclash/dashboard/zashboard/。同步两份插件的 yaml_basic/head.yaml、面板和 AP_Online 母版。不要把面板文件平铺到 dashboard/。运行 sh check.sh 后再打包。
+
+本次 gh-pages 提交 ced644b8e3，对应 main a35833e。原仓库 2026-12-02 已归档，设置中显示的版本号仍为 3.30.0。以下自用版规则仅用于历史回退。
+
+## 历史记录 — 自家 fork
 
 不以 diff 形式存(几百个文件 12MB,diff 无意义)。记来源与重放方法:
 
 - 来源:https://github.com/wawnnzxd/zashboard/releases —— 取 latest 的 `dist.zip`
-- 当前固化版本:**v3.29.1-c.2**(2026-10-26 发布并部署,完整吸收上游至 `38bf201`;主源、GT-BE19000AI/plugin 副本和本地完整 MC2 包已同步)。[版本说明](https://github.com/wawnnzxd/zashboard/releases/tag/v3.29.1-c.2)。本地部署和回退记录在路由器项目 `GT-BE19000AI/zashboard更新-2026-10-26/README.md`。
-  历史:v3.29.1-c.1 于 09-29 固化;此前包内曾停在 v3.24.0-c.1。
+- 当前固化版本：**Desire v3.30.0**（2026-12-02，版本号按上游正式版，包含整套 UI 和 Duo 适配）。主源、GT-BE19000AI 插件副本和本地完整 MC2 包已同步。 [自用发布](https://github.com/wawnnzxd/zashboard/releases/tag/v3.30.0) · [部署和回退](../../GT-BE19000AI/zashboard界面与Duo适配-2026-12-02/v3.30.0/README.md)
+  历史：v3.29.1-c.3 于 12-02 固化三项修复；v3.29.1-c.2 于 10-26 固化；v3.29.1-c.1 于 09-29 固化。
 - **历史 GitHub MC2 安装包不随面板 Release 自动重打**。本次没有重新发布 MC2 v1.2.2.15 远端资产;使用远端旧包重装后须检查面板版本,再通过自家 fork 的面板更新入口恢复最新版。
 - ⚠️ **fork 每发一版,都要同步换掉包里这份**:`install_merlin.sh` 升级时会 `rm -rf` 整个 `dashboard` 再拷包里的,
   包里是旧版 ⇒ 重装 / 自更新 MC2 会把路由器上的面板悄悄退回旧版(09-29 发现包里还是 3.24,路由器已是 3.28)。

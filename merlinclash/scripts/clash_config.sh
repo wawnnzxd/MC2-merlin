@@ -6,7 +6,16 @@ alias echo_date='echo 【$(date +%Y年%m月%d日\ %X)】:'
 alias echo_date2='echo 【$(date +%Y年%m月%d日\ %X)】'
 LOG_FILE=/tmp/upload/merlinclash_log.txt
 LINUX_VER=$(uname -r|awk -F"." '{print $1$2}')
-eval $(dbus export merlinclash_)
+. /koolshare/scripts/clash_candidate.sh || exit 1
+if [ "$2" = reload_hot ]; then
+    ACTION=
+    for key in set_yamlsel_start enable dns_type dns_sniffer_sw ipt_tproxy_type ipt_ipv6_sw ipt_proxyrouter_sw set_interval_sw set_interval_val set_tolerance_sw set_tolerance_val set_tcpcon_sw set_mixport_sw set_geoip_type set_geosite_type set_dashboard_password; do
+        value=$(dbus get "merlinclash_$key") || { http_response "ERR 读取设置失败"; exit 1; }
+        export "merlinclash_$key=$value"
+    done
+else
+    eval $(dbus export merlinclash_)
+fi
 mkdir -p /tmp/upload
 
 #内核进程启动成功检测标志
@@ -43,9 +52,9 @@ lan_ipaddr=$(nvram get lan_ipaddr)
 wan_ipaddr=$(nvram get wan0_ipaddr)
 #取公网接口-
 ip_prefix_hex=$(nvram get lan_ipaddr | awk -F "." '{printf ("0x%02x", $1)} {printf ("%02x", $2)} {printf ("%02x", $3)} {printf ("00/0xffffff00\n")}')
-opvpn_prefix_hex=$(nvram get vpn_server_local | awk -F "." '{printf ("0x%02x", $1)} {printf ("%02x", $2)} {printf ("%02x", $3)} {printf ("00/0xffffff00\n")}')
-pptpvpn_prefix_hex=$(nvram get pptpd_clients | awk -F "." '{printf ("0x%02x", $1)} {printf ("%02x", $2)} {printf ("%02x", $3)} {printf ("00/0xffffff00\n")}')
-ipsec_prefix_hex=$(nvram get ipsec_profile_1  | grep -E -o "[0-9]+\.[0-9]+\.[0-9]+" | head  -n1 | awk -F "." '{printf ("0x%02x", $1)} {printf ("%02x", $2)} {printf ("%02x", $3)} {printf ("00/0xffffff00\n")}')
+opvpn_prefix_hex=$(nvram get vpn_server_local | mc_vpn_mark)
+pptpvpn_prefix_hex=$(nvram get pptpd_clients | mc_vpn_mark)
+ipsec_prefix_hex=$(nvram get ipsec_profile_1 | grep -E -o '[0-9]+\.[0-9]+\.[0-9]+' | head -n1 | mc_vpn_mark)
 
 mkdir -p /tmp/upload
 
@@ -264,132 +273,56 @@ check_ss(){
 }
 
 check_yaml(){
-	#配合自定规则，此处修改为每次都从BAK恢复原版文件来操作-20200629
-	cp -rf /koolshare/merlinclash/yaml_bak/$yamlname.yaml $yamlpath
-	if [ -f "$yamlpath" ]; then
-		echo_date "检查到Clash配置文件存在！选中的配置文件是【$yamlname】" >> $LOG_FILE
-		#插入一行免得出错
-		sed -i '$a' $yamlpath
-		#修改订阅后，此处先合并RULE文件，根据自定义规则选择项来进行处理，值为：merlinclash_acl_plan
-		# if [ "$cusruleplan" == "closed" ] || [ "$cusruleplan" == "easy" ]; then
-		# 	#合并rule_bak默认文件
-		# 	cat /koolshare/merlinclash/rule_bak/${yamlname}_rules.yaml >> $yamlpath
-		# else
-		# 	cat /koolshare/merlinclash/rule_use/${yamlname}_rules.yaml >> $yamlpath
-		# fi
-		#拼接头文件
-		sed -i '$a' $yamlpath
-		cat /koolshare/merlinclash/yaml_basic/head.yaml >> $yamlpath
-		echo_date "标准头文件合并完毕" >> $LOG_FILE
-
-		#拼接Hosts文件
-		echo_date "拼接Host文件" >> $LOG_FILE
-		sed -i '$a' $yamlpath
-		cat /koolshare/merlinclash/yaml_basic/hosts.yaml >> $yamlpath
-		#SNIFFER拼合
-		if [ "${merlinclash_dns_sniffer_sw}" == "1" ]; then
-			#插入换行符免得出错
-			sed -i '$a' $yamlpath
-			echo_date "拼接Sniffer文件" >> $LOG_FILE
-			cat /koolshare/merlinclash/yaml_basic/sniffer.yaml >> $yamlpath
-		fi
-	else
-		echo_date "文件丢失，没有找到上传的配置文件！请先上传您的配置文件！" >> $LOG_FILE
-		echo_date "...MerlinClash！退出中..." >> $LOG_FILE
-		close_in_five
-	fi
+    local part
+    mc_name_ok "$yamlname" || return 1
+    cp "$MC_HOME/yaml_bak/$yamlname.yaml" "$yamlpath" || return 1
+    # Same order and newline handling as the startup path.
+    sed -i '$a' "$yamlpath" || return 1
+    for part in head hosts sniffer; do
+        if [ "$part" = sniffer ] && [ "$merlinclash_dns_sniffer_sw" != 1 ]; then continue; fi
+        sed -i '$a' "$yamlpath" && cat "$MC_HOME/yaml_basic/$part.yaml" >> "$yamlpath" || return 1
+    done
 }
-
 check_dnsplan(){
-	#插入换行符免得出错
-	sed -i '$a' $yamlpath
-	case $dnsplan in
-	rh)
-		#默认方案
-		echo_date "使用DNS方案为：Redir-Host" >> $LOG_FILE
-		cat /koolshare/merlinclash/yaml_dns/redirhost.yaml >> $yamlpath
-		;;
-	fi)
-		#fake-ip方案
-		echo_date "使用DNS方案为：Fake-IP" >> $LOG_FILE
-		cat /koolshare/merlinclash/yaml_dns/fakeip.yaml >> $yamlpath
-		;;
-	esac
-
+    local part
+    case "$dnsplan" in rh) part=redirhost;; fi) part=fakeip;; *) return 1;; esac
+    sed -i '$a' "$yamlpath" && cat "$MC_HOME/yaml_dns/$part.yaml" >> "$yamlpath"
 }
-check_rule() {
-	/bin/sh /koolshare/scripts/clash_saveacls.sh push push
-	if [ -f "/koolshare/merlinclash/rule_custom/${yamlname}_custom_rule.yaml" ]; then
-		acl_nu=$(get_list merlinclash_acl_type 1 4)
-		num=0
-		if [ -n "$acl_nu" ]; then
-			# 将acl_nu转换为数组并逆序处理
-			acl_list=""
-			for acl in $acl_nu; do
-				acl_list="$acl $acl_list"
-			done
-			
-			for acl in $acl_list; do
-				type=$(get merlinclash_acl_type_$acl)
-				content=$(get merlinclash_acl_content_$acl)
-				lianjie=$(get merlinclash_acl_lianjie_$acl)
-				type=$(decode_url_link "$type")
-				content=$(decode_url_link "$content")
-				lianjie=$(decode_url_link "$lianjie")
-				type=$(urldecode "$type")
-				content=$(urldecode "$content")
-				lianjie=$(urldecode "$lianjie")
-				# 2026-09-23 审计修复 mc2ui-01(A-X6):缺类型或出口的规则 mihomo 一定解析失败 ——
-				#   整份配置 Parse config error → 内核起不来 → MC2 自关,每次启动都复现(典型是删规则
-				#   留下的「,,」行被拼成「,,,」)。跳过并记日志,别让一条坏规则拖垮全部。
-				if [ -z "$type" ] || [ -z "$lianjie" ]; then
-					echo_date "【警告】第 $acl 条自定规则缺类型或出口,跳过(内容:$type,$content,$lianjie)" >> $LOG_FILE
-					continue
-				fi
-				#写入自定规则到当前配置文件
-				num1=$(($num+1))
-				echo_date "写入第 $num1 条自定规则到当前配置文件" >> $LOG_FILE
-				if [ "$type" == "IP-CIDR" ]; then
-					yq eval ".rules = [\"$type,$content,$lianjie,no-resolve\"] + (.rules // [])" -i $yamlpath
-				else
-					yq eval ".rules = [\"$type,$content,$lianjie\"] + (.rules // [])" -i $yamlpath
-				fi
-				let num++
-			done
-		else
-			echo_date "没有自定规则" >> $LOG_FILE	
-		fi
-		dbus remove merlinclash_acl_type
-		dbus remove merlinclash_acl_content
-		dbus remove merlinclash_acl_lianjie
-	fi
-
+check_rule(){
+    local src rows type content lianjie extra
+    src="$MC_HOME/rule_custom/${yamlname}_custom_rule.yaml"
+    if [ "$1" != hot ]; then
+        /bin/sh /koolshare/scripts/clash_saveacls.sh push push || return 1
+    fi
+    [ -f "$src" ] || return 0
+    rows="${yamlpath}.rules.$$"
+    mc_parse_acl "$src" > "$rows" || { rm -f "$rows"; return 1; }
+    awk '{lines[NR]=$0} END{for(i=NR;i>0;i--)print lines[i]}' "$rows" > "$rows.desc" || { rm -f "$rows" "$rows.desc"; return 1; }
+    while IFS="$(printf '\t')" read -r type content lianjie; do
+        if [ -z "$type" ] || [ -z "$lianjie" ]; then
+            echo_date "自定规则缺类型或出口，已跳过" >> "$LOG_FILE"
+            continue
+        fi
+        extra=
+        [ "$type" != IP-CIDR ] || extra=,no-resolve
+        MC_RULE="$type,$content,$lianjie$extra" yq eval -i '.rules = [strenv(MC_RULE)] + (.rules // [])' "$yamlpath" || { rm -f "$rows" "$rows.desc"; return 1; }
+    done < "$rows.desc"
+    rm -f "$rows" "$rows.desc"
 }
 
 set_Tolerance(){
-	#自定义容差值
-	intervalbox=${merlinclash_set_interval_sw}
-	urltestbox=${merlinclash_set_tolerance_sw}
-	if [ "$intervalbox" == "1" ]; then
-		interval=${merlinclash_set_interval_val}
-		echo_date "调整测ping时间间隔为: $interval " >> $LOG_FILE
-		yq eval -i "(.proxy-groups[] | select(.type == "url-test" or .type == "fallback" or .type == "load-balance")).interval = \"$interval\"" "$yamlpath"
-	else
-		echo_date "未自定义测ping时间间隔，保持默认" >> $LOG_FILE
-		
-	fi
-	if [ "$urltestbox" == "1" ]; then
-		tolerance=${merlinclash_set_tolerance_val}
-		echo_date "调整测ping容差为: $tolerance " >> $LOG_FILE
-		yq eval -i "(.proxy-groups[] | select(.type == "url-test" or .type == "fallback" or .type == "load-balance")).tolerance = \"$tolerance\"" "$yamlpath"
-	
-	else
-		echo_date "未自定义测ping容差，保持默认" >> $LOG_FILE
-		
-	fi
-
+    local key value switch
+    for key in interval tolerance; do
+        case "$key" in
+            interval) switch=$merlinclash_set_interval_sw; value=$merlinclash_set_interval_val ;;
+            tolerance) switch=$merlinclash_set_tolerance_sw; value=$merlinclash_set_tolerance_val ;;
+        esac
+        [ "$switch" = 1 ] || continue
+        case "$value" in ''|*[!0-9]*) return 1;; esac
+        MC_KEY=$key MC_VALUE=$value yq eval -i '(.proxy-groups[]? | select(.type == "url-test" or .type == "fallback" or .type == "load-balance"))[strenv(MC_KEY)] = env(MC_VALUE)' "$yamlpath" || return 1
+    done
+    return 0
 }
-
 check_core(){
     #更新内核版本号
     local ret=$(env -i PATH=${PATH} /koolshare/bin/clash -v 2>/dev/null | head -n 1)
@@ -414,34 +347,33 @@ start_custom(){
 
     #内核代理组状态记忆&fake-ip缓存启用
 	echo_date "开启内核代理组状态记忆及Fake-ip缓存" >> $LOG_FILE
-	yq eval ".profile.store-selected = true" -i "$yamlpath"
-	yq eval ".profile.store-fake-ip = true" -i "$yamlpath"
-
+	yq eval ".profile.store-selected = true" -i "$yamlpath" || return 1
+	yq eval ".profile.store-fake-ip = true" -i "$yamlpath" || return 1
 	#开启tcp并发
 	if [ "${merlinclash_set_tcpcon_sw}" == "1" ]; then
-		yq eval ".tcp-concurrent = true" -i "$yamlpath"
+		yq eval ".tcp-concurrent = true" -i "$yamlpath" || return 1
 	fi
 
 	#检查redir/tproxy端口，如果没有就写一个
-	proxy_port=$(yq eval ".redir-port" "$yamlpath" 2>/dev/null)
-	tproxy_port=$(yq eval ".tproxy-port" "$yamlpath" 2>/dev/null)
+	proxy_port=$(yq eval ".redir-port" "$yamlpath" 2>/dev/null) || return 1
+	tproxy_port=$(yq eval ".tproxy-port" "$yamlpath" 2>/dev/null) || return 1
 	if [ "$tproxymode" == "closed" ] || [ "$tproxymode" == "udp" ]; then
 		if [ "$proxy_port" == "null" ] || [ -z "$proxy_port" ]; then
-			yq eval ".redir-port = 23457" -i "$yamlpath"
+			yq eval ".redir-port = 23457" -i "$yamlpath" || return 1
 		fi
 	fi
 	if [ "$tproxymode" != "closed" ]; then
 		if [ "$tproxy_port" == "null" ] || [ -z "$tproxy_port" ]; then
-			yq eval ".tproxy-port = 23458" -i "$yamlpath"
+			yq eval ".tproxy-port = 23458" -i "$yamlpath" || return 1
 		fi
 	fi
 
 	#移除出启动配置文件 http/socks 端口
 	if [ "$merlinclash_set_mixport_sw" == "0" ]; then
 		echo_date "Http/Socks5代理端口未开启" >> $LOG_FILE
-		yq eval -i 'del(.port)' "$yamlpath"
-		yq eval -i 'del(.socks-port)' "$yamlpath"
-		yq eval -i 'del(.mixed-port)' "$yamlpath"
+		yq eval -i 'del(.port)' "$yamlpath" || return 1
+		yq eval -i 'del(.socks-port)' "$yamlpath" || return 1
+		yq eval -i 'del(.mixed-port)' "$yamlpath" || return 1
 	fi
 	
 	#Geo数据库写入
@@ -453,73 +385,72 @@ start_custom(){
 	geosite_full_url="https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat"
 
 	if [ "${merlinclash_set_geoip_type}" != "head" ] || [ "${merlinclash_set_geosite_type}" != "head" ]; then
-		yq eval ".geodata-mode = true" -i "$yamlpath"
+		yq eval ".geodata-mode = true" -i "$yamlpath" || return 1
 	fi
 	case "${merlinclash_set_geoip_type}" in
         lite)
             echo_date "设置GeoIP数据库为：GeoIP-Lite" >> $LOG_FILE
-			yq eval ".geox-url.geoip = \"$geoip_lite_url\"" -i "$yamlpath"
+			yq eval ".geox-url.geoip = \"$geoip_lite_url\"" -i "$yamlpath" || return 1
 			;;
 
         full)
             echo_date "设置GeoIP数据库为：GeoIP-Full" >> $LOG_FILE
-			yq eval ".geox-url.geoip = \"$geoip_full_url\"" -i "$yamlpath"
+			yq eval ".geox-url.geoip = \"$geoip_full_url\"" -i "$yamlpath" || return 1
 			;;
 		head)
 			echo_date "GeoIP数据库跟随基础配置，不操作" >> $LOG_FILE
 			;;
         *)
         echo_date "未设置GeoIP类型， 默认设置为GeoIP-lite" >> $LOG_FILE
-			yq eval ".geox-url.geoip = \"$geoip_lite_url\"" -i "$yamlpath"
+			yq eval ".geox-url.geoip = \"$geoip_lite_url\"" -i "$yamlpath" || return 1
 			;;
     esac
 	#GeoSite数据库写入
 	case "${merlinclash_set_geosite_type}" in
 		lite)
 			echo_date "设置GeoSite数据库为：GeoSite-Lite" >> $LOG_FILE
-			yq eval ".geox-url.geosite = \"$geosite_lite_url\"" -i "$yamlpath"
+			yq eval ".geox-url.geosite = \"$geosite_lite_url\"" -i "$yamlpath" || return 1
 			;;
 		full)
 			echo_date "设置GeoSite数据库为：GeoSite-Full" >> $LOG_FILE
-			yq eval ".geox-url.geosite = \"$geosite_full_url\"" -i "$yamlpath"
+			yq eval ".geox-url.geosite = \"$geosite_full_url\"" -i "$yamlpath" || return 1
 			;;
 		default)
 			echo_date "设置GeoSite数据库为：GeoSite-default" >> $LOG_FILE
-			yq eval ".geox-url.geosite = \"$geosite_default_url\"" -i "$yamlpath"
+			yq eval ".geox-url.geosite = \"$geosite_default_url\"" -i "$yamlpath" || return 1
 			;;
 		head)
 			echo_date "GeoSite数据库跟随基础配置，不操作" >> $LOG_FILE
 			;;
 		*)
 			echo_date "未设置GeoSite类型， 默认设置为GeoSite-default" >> $LOG_FILE
-			yq eval ".geox-url.geosite = \"$geosite_default_url\"" -i "$yamlpath"
+			yq eval ".geox-url.geosite = \"$geosite_default_url\"" -i "$yamlpath" || return 1
 			;;
 	esac
 
 	#设置必要字段
-	yq eval ".allow-lan = true" -i "$yamlpath"
+	yq eval ".allow-lan = true" -i "$yamlpath" || return 1
 	#yq eval '.mode = "rule"' -i "$yamlpath"
-	yq eval '.log-level = "error"' -i "$yamlpath"
-
+	yq eval '.log-level = "error"' -i "$yamlpath" || return 1
 	#启动时对控制面板IP重赋值
-	ecport=$(yq eval '.external-controller | split(":") | .[1]' "$yamlpath" 2>/dev/null)
+	ecport=$(yq eval '.external-controller | split(":") | .[1]' "$yamlpath" 2>/dev/null) || return 1
 	if [ -z "$ecport" ] || [ "$ecport" == "null" ]; then
 		ecport="9990"
 	fi
-	yq eval '.external-ui = "dashboard"' -i "$yamlpath"
-	yq eval ".external-controller = \"$lan_ipaddr:$ecport\"" -i "$yamlpath"
+	yq eval '.external-ui = "dashboard"' -i "$yamlpath" || return 1
+	yq eval ".external-controller = \"$lan_ipaddr:$ecport\"" -i "$yamlpath" || return 1
 	#修改管理面板密码
 	mds=${merlinclash_set_dashboard_password}
-	yq eval ".secret =  \"$mds\"" -i "$yamlpath"
-	echo_date 修改管理面板密码为：$mds >> $LOG_FILE
+	MC_SECRET="$mds" yq eval '.secret = strenv(MC_SECRET)' -i "$yamlpath" || return 1
+	echo_date 已应用控制器认证设置 >> $LOG_FILE
 	#设置mark值
 	if [ "${merlinclash_ipt_proxyrouter_sw}" == "1" ]; then
-		yq eval ".routing-mark = $mcrm" -i "$yamlpath"
+		yq eval ".routing-mark = $mcrm" -i "$yamlpath" || return 1
 		echo_date "设置路由流量标记值(Routing-Mark)为：$mcrm" >> $LOG_FILE
 	fi
 
 	# 检测是否在lan设置中是否自定义过dns,如果有给干掉
-	if [ "${merlinclash_dns_cleardns_sw}" == "1" ]; then
+	if [ "$1" != hot ] && [ "${merlinclash_dns_cleardns_sw}" == "1" ]; then
 		echo_date "清除路由自定义DNS" >> $LOG_FILE
 		if [ -n "$(nvram get dhcp_dns1_x)" ]; then
 			nvram unset dhcp_dns1_x
@@ -533,9 +464,10 @@ start_custom(){
 	# 开启ipv6赋值
 	if [ "$ipv6switch" == "1" ]; then
 		echo_date "修改yaml配置文件的IPv6相关设置" >> $LOG_FILE
-		yq eval ".ipv6 = true" -i "$yamlpath"
-		yq eval ".dns.ipv6 = true" -i "$yamlpath"
+		yq eval ".ipv6 = true" -i "$yamlpath" || return 1
+		yq eval ".dns.ipv6 = true" -i "$yamlpath" || return 1
 	fi
+	return 0
 }
 
 #端口取值
@@ -1445,9 +1377,9 @@ apply_nat_rules() {
 		lan_bypass
 
 		iptables -t nat -A OUTPUT -p tcp -m mark --mark "$ip_prefix_hex" -j merlinclash_EXT
-		iptables -t nat -A OUTPUT -p tcp -m mark --mark "$opvpn_prefix_hex" -j merlinclash_EXT #OPENVPN回城兼容
-		iptables -t nat -A OUTPUT -p tcp -m mark --mark "$pptpvpn_prefix_hex" -j merlinclash_EXT #PPTPVPN回城兼容
-		iptables -t nat -A OUTPUT -p tcp -m mark --mark "$ipsec_prefix_hex" -j merlinclash_EXT #PPTPVPN回城兼容
+		mc_mark_ok "$opvpn_prefix_hex" && iptables -t nat -A OUTPUT -p tcp -m mark --mark "$opvpn_prefix_hex" -j merlinclash_EXT #OPENVPN回城兼容
+		mc_mark_ok "$pptpvpn_prefix_hex" && iptables -t nat -A OUTPUT -p tcp -m mark --mark "$pptpvpn_prefix_hex" -j merlinclash_EXT #PPTPVPN回城兼容
+		mc_mark_ok "$ipsec_prefix_hex" && iptables -t nat -A OUTPUT -p tcp -m mark --mark "$ipsec_prefix_hex" -j merlinclash_EXT #PPTPVPN回城兼容
 		iptables -t nat -A merlinclash_EXT -p tcp -j merlinclash
 		
 				
@@ -2200,9 +2132,9 @@ flush_nat() {
 	iptables -t nat -F OUTPUT >/dev/null 2>&1
 	iptables -t nat -D OUTPUT -p udp --dport 53 -j REDIRECT --to-ports $dnslistenport >/dev/null 2>&1
 	iptables -t nat -D OUTPUT -p tcp -m mark --mark "$ip_prefix_hex" -j merlinclash_EXT >/dev/null 2>&1
-	iptables -t nat -D OUTPUT -p tcp -m mark --mark "$opvpn_prefix_hex" -j merlinclash_EXT >/dev/null 2>&1
-	iptables -t nat -D OUTPUT -p tcp -m mark --mark "$pptpvpn_prefix_hex" -j merlinclash_EXT >/dev/null 2>&1
-	iptables -t nat -D OUTPUT -p tcp -m mark --mark "$ipsec_prefix_hex" -j merlinclash_EXT >/dev/null 2>&1
+	mc_mark_ok "$opvpn_prefix_hex" && iptables -t nat -D OUTPUT -p tcp -m mark --mark "$opvpn_prefix_hex" -j merlinclash_EXT >/dev/null 2>&1
+	mc_mark_ok "$pptpvpn_prefix_hex" && iptables -t nat -D OUTPUT -p tcp -m mark --mark "$pptpvpn_prefix_hex" -j merlinclash_EXT >/dev/null 2>&1
+	mc_mark_ok "$ipsec_prefix_hex" && iptables -t nat -D OUTPUT -p tcp -m mark --mark "$ipsec_prefix_hex" -j merlinclash_EXT >/dev/null 2>&1
 	iptables -t nat -D OUTPUT -p tcp -m set --match-set router dst -j merlinclash >/dev/null 2>&1
 	iptables -t nat -D OUTPUT -p tcp -j merlinclash >/dev/null 2>&1
 	iptables -t nat -F merlinclash_OUTPUT >/dev/null 2>&1
@@ -2333,12 +2265,12 @@ apply_mc() {
 	[ "${merlinclash_ipt_closeproxy_sw}" != "1" ] && restart_dnsmasq #重启dnsmasq
 	echo_date ------------------------ 🟢开始启动 ------------------------ >> $LOG_FILE
 	echo_date ---------------------- 📌设置启动参数 ---------------------- >> $LOG_FILE
-	check_yaml	#检查合并yaml文件
-	check_rule	#拼合自定义规则
-	check_dnsplan	#检查DNS方案
-	set_Tolerance 	#设置延迟容差
+	check_yaml || { echo_date "配置组装失败：check_yaml" >> "$LOG_FILE"; close_in_five; return 1; } #检查合并yaml文件
+	check_rule || { echo_date "配置组装失败：check_rule" >> "$LOG_FILE"; close_in_five; return 1; } #拼合自定义规则
+	check_dnsplan || { echo_date "配置组装失败：check_dnsplan" >> "$LOG_FILE"; close_in_five; return 1; } #检查DNS方案
+	set_Tolerance || { echo_date "配置组装失败：set_Tolerance" >> "$LOG_FILE"; close_in_five; return 1; } #设置延迟容差
 	check_core	#检查内核状态
-	start_custom	#设置启动参数
+	start_custom || { echo_date "配置组装失败：start_custom" >> "$LOG_FILE"; close_in_five; return 1; } #设置启动参数
 	get_ports	#获取端口号
 	echo_date ---------------------- 📌创建ipset规则 --------------------- >> $LOG_FILE
 	creat_ipset	#创建相关ipset规则
@@ -2416,7 +2348,123 @@ start_nat)
 	;;
 esac
 
+# Controller API only. Do not route hot reload through apply_mc or start_nat.
+mc_api(){
+    local method="$1" endpoint="$2" out="$3" code
+    shift 3
+    code=$(curl -q -sS --connect-timeout 2 --max-time 5 -X "$method" -o "$out" -w '%{http_code}' \
+        -H "@$work/auth" -H 'Content-Type: application/json' "$@" "http://$ctrl$endpoint" 2>>"$work/errors") || return 1
+    case "$code" in 2??) return 0;; *) return 1;; esac
+}
+mc_fallbacks(){
+    mc_api GET /proxies "$work/proxies" &&
+    jq -e '.proxies | select(type=="object" and length>0) | with_entries(select(.value.type=="Fallback")) | map_values(.fixed // "")' "$work/proxies" > "$1"
+}
+mc_unpin(){
+    local key
+    mc_fallbacks "$work/after" || return 1
+    jq -r --slurpfile pre "$work/before" 'to_entries[] | select($pre[0][.key]=="" and .value!="") | .key | @uri' "$work/after" > "$work/names" || return 1
+    [ -s "$work/names" ] || { cleared=无; return 0; }
+    while IFS= read -r key; do
+        mc_api DELETE "/proxies/$key" "$work/delete" || return 1
+    done < "$work/names"
+    mc_fallbacks "$work/verified" || return 1
+    cleared=$(jq -er --slurpfile pre "$work/before" --slurpfile post "$work/verified" '
+      [to_entries[] | select($pre[0][.key]=="" and .value!="") | .key] |
+      if all(.[]; $post[0][.]=="" ) then join("、") else empty end' "$work/after") || return 1
+}
+mc_reply(){
+    local msg
+    msg=$(jq -nr --arg t "$1" '$t | @json | .[1:-1]') || return 1
+    http_response "$msg"
+}
+# BusyBox ash 1.25 restores function locals before a subshell EXIT trap.
+# Keep ownership in the invoking shell, clean before replying, and also on exit.
+mc_hot_cleanup(){
+    [ "$hot_owned" = 1 ] || return 0
+    [ "$work" = "$MC_HOME/yaml_use/.hot.$$" ] || return 1
+    if [ "$hot_pending" = 1 ]; then
+        if ! mv -f "$work/previous" "$hot_live"; then
+            # Only preserve the old YAML if rollback itself fails.
+            rm -f "$work/auth"
+            mv "$work/previous" "$MC_HOME/yaml_use/.rollback.$$" || return 1
+            hot_pending=0
+            rm -rf "$work"
+            return 1
+        fi
+        hot_pending=0
+    fi
+    rm -rf "$work" && [ ! -e "$work" ] || return 1
+    hot_owned=0
+}
+mc_hot_finish(){
+    local result=$1 message=$2
+    trap '' HUP INT TERM
+    if ! mc_hot_cleanup; then
+        message="ERR 回退或清理失败，请检查 yaml_use 下的 .rollback.$$ 和 .hot.$$"
+        result=1
+    fi
+    mc_reply "$message" || result=1
+    exit "$result"
+}
+mc_hot(){
+    umask 077
+    local live="$yamlpath" ctrl secret cleared lockprev pid f
+    hot_owned=0
+    hot_pending=0
+    hot_live="$live"
+    abort(){ mc_hot_finish 1 "ERR $1"; }
+    mc_name_ok "$yamlname" && [ "$mcenable" = 1 ] && [ -s "$live" ] || abort "找不到当前运行配置"
+    pid=$(pidof clash) || abort "内核未运行"
+    case "$pid" in ''|*[!0-9]*) abort "无法唯一确定运行内核";; esac
+    tr '\000' '\n' < "/proc/$pid/cmdline" | grep -Fxq "$live" || abort "所选配置与运行配置不同，请先切换配置"
+    exec 9>/tmp/mc2-candidate.lock
+    flock -n 9 || abort "订阅或热重载正在进行"
+    lockprev=$(dbus get merlinclash_lockfile)
+    case "$lockprev" in ''|*[!0-9]*) :;; *) [ ! -e "/tmp/lock/$lockprev.txt" ] || abort "MC2 正在执行其他操作";; esac
+    work="$MC_HOME/yaml_use/.hot.$$"
+    trap 'mc_hot_cleanup' EXIT
+    trap 'abort "热重载被信号中断，请核对运行状态"' HUP INT TERM
+    mkdir "$work" || abort "不能创建候选目录"
+    hot_owned=1
+    cp -p "$live" "$work/previous" || abort "不能备份运行配置"
+    ctrl=$(yq eval -r '.external-controller' "$work/previous") || abort "无法读取控制器"
+    case "${ctrl%:*}" in "$lan_ipaddr"|127.0.0.1) :;; 0.0.0.0|'') ctrl="127.0.0.1:${ctrl##*:}";; *) abort "控制器不在本机";; esac
+    case "${ctrl##*:}" in ''|*[!0-9]*) abort "控制器端口无效";; esac
+    secret=$(yq eval -r '.secret // ""' "$work/previous") || abort "控制器认证设置读取失败"
+    case "$secret" in *[[:cntrl:]]*) abort "控制器认证设置无效";; esac
+    printf 'Authorization: Bearer %s\n' "$secret" > "$work/auth" || abort "认证文件写入失败"
+    yamlpath="$work/candidate.yaml"
+    # No core-status writes, dbus push, DHCP edits, hooks or firewall calls.
+    check_yaml && check_rule hot && check_dnsplan && set_Tolerance && start_custom hot || abort "组装失败，请检查所选配置、规则和 DNS 文件"
+    [ -s "$yamlpath" ] && yq eval -e '((.proxies | length) > 0) or ((.proxy-providers | length) > 0)' "$yamlpath" >/dev/null 2>&1 || abort "YAML 无效或缺少节点及节点提供者"
+    for f in "$work/previous" "$yamlpath"; do
+        yq eval 'pick(["external-controller","secret","redir-port","tproxy-port","port","socks-port","mixed-port","routing-mark"]) | sort_keys(.) | ... style=""' "$f" > "$f.normal" || abort "控制器或端口读取失败"
+    done
+    cmp -s "$work/previous.normal" "$yamlpath.normal" || abort "控制器、端口或路由标记变化，请使用重启"
+    mc_sandbox "$work/test" "$yamlname" || abort "校验缓存准备失败"
+    cp "$yamlpath" "$work/test/config.yaml" && mc_test "$work/test/config.yaml" "$work/test" 12 || abort "clash -t 校验失败或超时，运行配置未改"
+    mc_fallbacks "$work/before" || abort "无法读取重载前的故障切换组"
+    jq -cn --arg path "$live" '{path:$path}' > "$work/request" || abort "生成请求失败"
+    [ "$(pidof clash)" = "$pid" ] && cmp -s "$work/previous" "$live" || abort "当前配置或内核已改变，请稍后再试"
+    if ! cmp -s "$yamlpath" "$live"; then
+        hot_pending=1
+        mv -f "$yamlpath" "$live" || { hot_pending=0; abort "候选配置替换失败"; }
+    fi
+    if ! mc_api PUT '/configs?force=false' "$work/put" --data-binary "@$work/request"; then
+        abort "控制器请求失败，已保留原文件，请核对运行状态"
+    fi
+    hot_pending=0
+    mc_unpin || abort "内核已重载，但固定节点核对或清理未完成，请检查面板"
+    [ "$(pidof clash)" = "$pid" ] || abort "重载后内核进程已变化，请核对"
+    mc_hot_finish 0 "OK 校验通过，已热重载 $yamlname。清除新增固定的组：$cleared"
+}
+
 case $2 in
+reload_hot)
+    mc_hot
+    exit $?
+    ;;
 start)
 	echo "" > /tmp/upload/merlinclash_log.txt
 	http_response "$1"

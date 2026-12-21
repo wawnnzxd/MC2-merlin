@@ -172,8 +172,9 @@ have   "包里带 mc2_chnupdate.sh(交给 N98)"          merlinclash/scripts/mc2
 # 定时重启写成 `clash_config.sh start start` 会同时命中两个 case:apply_mc 跑两遍,第二遍 set_lock 与
 # N150 start_nat 互等约 5 分钟,nat-start 链(fullcone / N97 硬件加速)被堵、内核再被杀一次(2026-10-09~10-17 每天 07:00)
 absent "定时重启只走一个分支(不许 start start)"      merlinclash/scripts/clash_restart_update.sh 'clash_config.sh start start'
-# 面板「升级」由内核按 external-ui-url 下载;指向上游会把自家 fork 面板覆盖成上游版(主题消失)
-absent "head.yaml 面板升级地址指自家 fork"           merlinclash/yaml_basic/head.yaml 'Zephyruso'
+# 2026-12-18 原版 dev。防止更新或重装切回自用版。目录必须与 MC2 入口一致。
+have "head.yaml 使用原作者 gh-pages 完整包" merlinclash/yaml_basic/head.yaml '^external-ui-url: https://github[.]com/Zephyruso/zashboard/archive/refs/heads/gh-pages[.]zip$'
+have "zashboard 原版入口" merlinclash/dashboard/zashboard/index.html '<title>zashboard</title>'
 
 echo "── 发版 ──"
 V=$(tr -d ' \r\n' < merlinclash/version 2>/dev/null)

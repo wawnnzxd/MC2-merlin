@@ -64,6 +64,7 @@
 			<div class="mc2-hero__ops">
 				<select class="mc2-select" id="mcYaml" style="flex:0 1 190px"></select>
 				<button type="button" class="kslite-btn kslite-btn--ghost" id="mcPanel" disabled>管理面板</button>
+				<button type="button" class="kslite-btn kslite-btn--ghost" id="mcHotReload" disabled title="校验已保存的配置和规则，通过后应用，内核不重启">校验后热重载</button>
 				<button type="button" class="kslite-btn kslite-btn--ghost" id="mcRestart" disabled>重启</button>
 				<button type="button" class="mc2-toggle" id="mcToggle" disabled
 				        aria-label="总开关"></button>
@@ -252,7 +253,7 @@
 		<div class="kslite-card">
 			<div class="kslite-card__hd">高级编辑</div>
 			<p class="kslite-hint">
-				直接编辑配置片段(YAML)。保存即写入,<strong>重启内核生效</strong>;写错格式内核会起不来,启动日志里能看到原因。
+				直接编辑配置片段(YAML)。保存后可点<strong>校验后热重载</strong>。端口和透明代理等设置仍需重启。
 			</p>
 			<div style="display:flex;gap:9px;flex-wrap:wrap">
 				<button type="button" class="kslite-btn kslite-btn--ghost mc2-edit" data-edit="dns_rh">Redir-Host</button>

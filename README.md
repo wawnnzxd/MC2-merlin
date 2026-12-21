@@ -22,7 +22,7 @@ Magic Catling 2(merlinclash)的自用定制版。**从 1.2.2.13 起,本仓库就
 |---|---|---|
 | 界面 | **新版 UI 全套**(BE19000AI 风格重写,8 个 tab;含重启按钮、pollLog baseline 防旧日志假完成、`case $2` 数字暗号 5/25、post 检查 `response.error`) | `webs/Module_mc2.asp`、`res/mc2.js`、`res/mc2.css` |
 | 界面 | 老 ASP 去广告 + 皮肤固定 ASUSWRT + 令牌化 CSS + 自更新入口(patch 01/02/04/05,已固化) | `webs/Module_merlinclash.asp`、`res/merlinclash.css` |
-| 面板 | zashboard 换自家 fork([wawnnzxd/zashboard](https://github.com/wawnnzxd/zashboard),`<title>Desire`;上游平铺 dist 会 404,须放 `dashboard/zashboard/` 子目录) | `dashboard/zashboard/`(不进 git) |
+| 面板 | [Zephyruso 上游原版 dev](https://github.com/Zephyruso/zashboard/archive/refs/heads/gh-pages.zip)，含字体。详见 [来源与重放](patches/03-zashboard-fork.md) | `dashboard/zashboard/` |
 | 后端 | `clash_config.sh` startime 引号修复(上游 bug:不加引号 dbus 只收到日期半截) | `scripts/clash_config.sh` |
 | 后端 | 梅林缺失组件:`dummy_script.sh`(fields-only 保存)、`bin64/base64`(openssl 包装,busybox 没编该 applet)、`mc2_status.sh`(上游无机器可读进程状态)、`mc2_fixlink.sh`(Geo 更新后把大文件归位 ksdata 软链) | `scripts/`、`bin64/` |
 | 自启 | `init.d/V150`(NTP 门控:无 RTC 电池,上电时钟=2024 纪元,等 `ntp_ready=1` 再起内核防 TLS 证书误判)+ `N150`(nat-start) | `init.d/`(仅梅林用) |

@@ -47,7 +47,7 @@
 	font-size: 12px; color: var(--text-secondary, #6b7078);
 	font-family: ui-monospace, Menlo, Consolas, monospace;
 }
-/* 右侧这组(配置下拉 / 管理面板 / 重启 / 总开关 / 返回箭头)一律排成一行:组内允许折行时,浏览器按「放得下前三个」
+/* 右侧这组(配置下拉 / 管理面板 / 热重载 / 重启 / 总开关 / 返回箭头)一律排成一行:组内允许折行时,浏览器按「放得下前三个」
  *   算它的宽度,总开关和箭头被挤到第二行、左对齐在下拉框底下(2026-09-24 1920 宽实测,很乱)。
  *   窄屏时由外层 .mc2-hero 的 flex-wrap 把整组换到状态文字下面;只有手机宽度才允许组内折行。 */
 /*   ⚠️ 光 nowrap 不够:这组本身和组内每项都默认可压缩(flex-shrink:1),1440 宽实测整组只分到 355px(明明有 700px 空位),
@@ -56,7 +56,11 @@
 .mc2-hero__ops { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; flex: 0 0 auto; }
 .mc2-hero__ops > * { flex-shrink: 0; }
 .mc2-hero__ops .kslite-btn { white-space: nowrap; }
-@media (max-width: 560px) { .mc2-hero__ops { flex-wrap: wrap; flex-shrink: 1; } }
+@media (max-width: 760px) {
+    .mc2-hero__ops { flex-wrap: wrap; flex-shrink: 1; max-width: 100%; gap: 8px; }
+    .mc2-hero__ops #mcYaml { flex: 1 1 100% !important; min-width: 0; }
+}
+.mc2-hero__ops #mcHotReload { font-weight: 600; }
 
 /* 总开关:借宿主的滑块观感,但只用 token 画,不引宿主私有 class
  * (那些 class 在不同固件版本里名字会变,引了就绑死在某一版上) */

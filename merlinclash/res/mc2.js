@@ -1,6 +1,6 @@
 /* mc2.js —— Magic Catling 界面逻辑(GT-BE19000AI 重写版)
  *
- * ★ 后端一个字节都不改。这里复刻的是上游 Module_merlinclash.asp 里 push_data()
+ * 热重载走独立后端动作。这里复刻的是上游 Module_merlinclash.asp 里 push_data()
  *   用的那套协议,对接的还是原来那 16 个 clash_*.sh:
  *
  *     POST /_api/   {id, method:"clash_xxx.sh", params:["动作"], fields:{dbus键值}}
@@ -206,7 +206,7 @@
 	function lockOps() {
 		if (!el.toggle) return;
 		el.toggle.disabled  = busy || saving > 0;
-		el.restart.disabled = busy || saving > 0 || db.merlinclash_enable !== "1";
+		el.hot.disabled = el.restart.disabled = busy || saving > 0 || db.merlinclash_enable !== "1";
 	}
 	// 即存控件(chnroute / 规则模式 / 匹配方法 / 配置下拉)按 db 当前值还原 —— 保存被拒时用
 	function repaintInstant() {
@@ -516,6 +516,26 @@
 	//   空等 3 分钟,要么被残留的旧标记提前判完成,再点一次就是两个 apply_mc 无锁并发。
 	//   start 分支在 enable=1 时同样是全量 apply_mc,并且先清日志、立刻回包、set_lock、结束写标记。
 	//   重启按钮只在 enable=1 时可点,带上 enable=1 不改变语义。
+	function hotReload() {
+		if (longGuard() || el.hot.disabled) return;
+		if (!confirm("校验并热重载当前运行配置？只应用已保存的配置和规则，未保存的编辑不会提交。")) return;
+		busy = true;
+		lockOps();
+		log("正在校验候选配置…");
+		post("clash_config.sh", ["reload_hot"], {}).then(function (response) {
+			if (response.error) throw new Error(response.error);
+			var result = response.result;
+			if (typeof result !== "string") throw new Error("未及时收到结果，请核对运行状态后再操作。");
+			if (result.indexOf("OK ") !== 0) throw new Error(result.replace(/^ERR /, "") || "后端没有返回校验结果");
+			log(result.slice(3));
+		}).catch(function (e) {
+			log("热重载未完成：" + e.message);
+		}).then(function () {
+			busy = false;
+			lockOps();
+		});
+	}
+
 	function restartMC() {
 		if (longGuard()) return;
 		if (!confirm("重启 Magic Catling?约需半分钟,期间代理会短暂中断。")) return;
@@ -1061,12 +1081,13 @@
 		f["merlinclash_acl_content_" + n] = b64e(c);
 		f["merlinclash_acl_lianjie_" + n] = b64e(g);
 		saving++; lockOps();
-		post("clash_saveacls.sh", ["save"], f).then(function () {
+		post("clash_saveacls.sh", ["save"], f).then(function (res) {
+			if (res.result === "ACL_ERROR") throw new Error("自定规则文件写入失败");
 			saving--; lockOps(); el.aclContent.value = "";
 			// 先在本地记上,免得 loadStatus 回来之前再点「加」算出同一个编号、把这条覆盖掉
 			Object.keys(f).forEach(function (k) { db[k] = f[k]; });
 			paintAclTable();
-			log("规则已添加,重启内核后生效。");
+			log("规则已添加，点击「校验后热重载」应用。");
 			loadStatus();
 		}).catch(function (e) { saving--; lockOps(); log("添加失败:" + e.message); });
 	}
@@ -1078,11 +1099,12 @@
 		// 值为空串 = 删键(/_api/ 的约定,见本节头注释)
 		["type", "content", "lianjie"].forEach(function (p) { f["merlinclash_acl_" + p + "_" + n] = ""; });
 		saving++; lockOps();
-		post("clash_saveacls.sh", ["save"], f).then(function () {
+		post("clash_saveacls.sh", ["save"], f).then(function (res) {
+			if (res.result === "ACL_ERROR") throw new Error("自定规则文件写入失败");
 			saving--; lockOps();
 			Object.keys(f).forEach(function (k) { delete db[k]; });
 			paintAclTable();
-			log("规则已删除,重启内核后生效。");
+			log("规则已删除，点击「校验后热重载」应用。");
 			loadStatus();
 		}).catch(function (e) { saving--; lockOps(); log("删除失败:" + e.message); });
 	}
@@ -1745,6 +1767,10 @@
 				Array.prototype.forEach.call(document.querySelectorAll(".mc2-panel"), function (p) {
 					p.classList.toggle("is-active", p.getAttribute("data-panel") === name);
 				});
+				// 切页时先排好可见网格，再报高度，避免首帧出现 3+1。
+				Array.prototype.forEach.call(document.querySelectorAll(".mc2-panel.is-active .mc2-grid"), function (g) {
+					balanceGrid(g, 265);
+				});
 				// 懒加载:进 tab 才拉数据,别每次开页面全量跑一遍。
 				// 规则 tab 看 aclStale(mc2ui-05):以前只看「下拉是不是空的」,占位符也算一项,
 				// 内核没跑时进来一次之后就再也不拉了。
@@ -1760,7 +1786,7 @@
 	function init() {
 		var ids = {
 			dot: "mcDot", state: "mcState", core: "mcCore", toggle: "mcToggle",
-			panel: "mcPanel", restart: "mcRestart", yaml: "mcYaml", pid: "mcPid", up: "mcUp",
+			panel: "mcPanel", restart: "mcRestart", hot: "mcHotReload", yaml: "mcYaml", pid: "mcPid", up: "mcUp",
 			cfg: "mcCfg", ver: "mcVer", log: "mcLog",
 			subLinks: "mcSubLinks", subCycle: "mcSubCycle",
 			subEmoji: "mcSubEmoji", subUdp: "mcSubUdp",
@@ -1805,6 +1831,7 @@
 
 		el.toggle.addEventListener("click", toggleMC);
 		el.restart.addEventListener("click", restartMC);
+		el.hot.addEventListener("click", hotReload);
 		el.subSave.addEventListener("click", saveSub);
 		el.subUpdate.addEventListener("click", updateSub);
 		SUB_TOGGLES.forEach(function (p) {
